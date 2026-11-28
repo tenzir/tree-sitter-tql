@@ -1,7 +1,7 @@
 /**
  * @file The Tenzir Query Language (TQL) is a pipeline-style dataflow language.
  * @author Tenzir <engineering@tenzir.com>
- * @license MIT
+ * @license Apache-2.0
  */
 
 /// <reference types="tree-sitter-cli/dsl" />
