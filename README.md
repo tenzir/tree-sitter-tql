@@ -1,6 +1,6 @@
 # Tree-sitter TQL 🌳
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 
 This repository hosts the tree-sitter grammar for **TQL**, the [Tenzir Query
 Language](https://docs.tenzir.com/explanations/language).
@@ -107,4 +107,4 @@ in real time.
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+This project is licensed under the [Apache License, Version 2.0](LICENSE).
