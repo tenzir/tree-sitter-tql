@@ -210,10 +210,22 @@ module.exports = grammar({
     $.comment, // Comments appear as explicit nodes
   ],
 
-  // The text of a format string that never closes is one token, because only
-  // a scanner can tell that across the nested strings and braces of its
-  // replacements. The sentinel tells the scanner about error recovery.
-  externals: ($) => [$._unterminated_format_text, $._error_sentinel],
+  // Format string delimiters and braces live in the external scanner so it
+  // can track open format strings and replacement brace depth across error
+  // recovery, keeping a format string's closing `"` distinct from quotes
+  // inside replacements or outside format strings. The sentinel tells the
+  // scanner about error recovery.
+  externals: ($) => [
+    $._unterminated_format_text,
+    $._format_open,
+    $._format_close,
+    $._lbrace,
+    $._rbrace,
+    $._format_lbrace,
+    $._format_rbrace,
+    $._recovery_format_text,
+    $._error_sentinel,
+  ],
 
   word: ($) => $.identifier,
 
@@ -347,10 +359,10 @@ module.exports = grammar({
         seq(
           KEYWORD.MATCH,
           field("expr", $.expression),
-          "{",
+          alias($._lbrace, "{"),
           repeat("\n"),
           repeat(seq($.match_arm, optional(","), repeat("\n"))),
-          "}",
+          alias($._rbrace, "}"),
         ),
       ),
 
@@ -364,10 +376,10 @@ module.exports = grammar({
           ),
         ),
         "=>",
-        "{",
+        alias($._lbrace, "{"),
         repeat("\n"),
         field("body", optional($.pipeline)),
-        "}",
+        alias($._rbrace, "}"),
       ),
 
     match_pattern: ($) =>
@@ -404,13 +416,13 @@ module.exports = grammar({
 
     // A pipeline used as a value, e.g., `let $p = { from {x: 1} }` or the
     // pipeline argument in `cron "* * * * *", { ... }`.
-    pipeline_expression: ($) => seq("{", repeat("\n"), $.pipeline, "}"),
+    pipeline_expression: ($) => seq(alias($._lbrace, "{"), repeat("\n"), $.pipeline, alias($._rbrace, "}")),
 
     // Prefer a trailing operator block over a pipeline expression argument.
-    pipeline_block: ($) => prec(1, seq("{", repeat("\n"), $.pipeline, "}")),
+    pipeline_block: ($) => prec(1, seq(alias($._lbrace, "{"), repeat("\n"), $.pipeline, alias($._rbrace, "}"))),
 
     block: ($) =>
-      seq("{", repeat("\n"), field("body", optional($.pipeline)), "}"),
+      seq(alias($._lbrace, "{"), repeat("\n"), field("body", optional($.pipeline)), alias($._rbrace, "}")),
 
     assignment: ($) =>
       prec.right(
@@ -800,16 +812,18 @@ module.exports = grammar({
       ),
 
     // The text of a format string without its closing quote runs to the end
-    // of the input as a single `format_text`.
+    // of the input as a single `format_text`. Both delimiters live in the
+    // external scanner so error recovery closes an open format string at brace
+    // depth 0 without letting `"` shadow `string` elsewhere in STATE(0).
     format_expr: ($) =>
       choice(
         seq(
-          token(seq("f", '"')),
+          $._format_open,
           repeat(choice($.format_text, $.format_replacement)),
-          token.immediate('"'),
+          alias($._format_close, '"'),
         ),
         seq(
-          token(seq("f", '"')),
+          $._format_open,
           alias($._unterminated_format_text, $.format_text),
         ),
       ),
@@ -827,7 +841,12 @@ module.exports = grammar({
         ),
       ),
 
-    format_replacement: ($) => seq("{", $.expression, "}"),
+    format_replacement: ($) =>
+      seq(
+        alias($._format_lbrace, "{"),
+        $.expression,
+        alias($._format_rbrace, "}"),
+      ),
 
     // Lambda expression
     lambda_expression: ($) =>
@@ -883,7 +902,7 @@ module.exports = grammar({
 
     record: ($) =>
       seq(
-        "{",
+        alias($._lbrace, "{"),
         repeat("\n"),
         sep(
           choice($.record_field, $.spread),
@@ -891,7 +910,7 @@ module.exports = grammar({
         ),
         optional(","),
         repeat("\n"),
-        "}",
+        alias($._rbrace, "}"),
       ),
 
     record_field: ($) =>
@@ -944,13 +963,17 @@ module.exports = grammar({
       ),
 
     // A string without its closing quote runs to the end of the input, so
-    // that editors see a string while it is being typed.
+    // that editors see a string while it is being typed. Combining all forms
+    // into one token keeps `string` a visible terminal during error recovery
+    // instead of splitting it into hidden auxiliary tokens.
     string: ($) =>
-      choice(
-        token(quotedString()),
-        token(hashedStringRegex("b", { escapes: true, minHashes: 1 })),
-        token(hashedStringRegex("r")),
-        token(hashedStringRegex("br")),
+      token(
+        choice(
+          quotedString(),
+          hashedStringRegex("b", { escapes: true, minHashes: 1 }),
+          hashedStringRegex("r"),
+          hashedStringRegex("br"),
+        ),
       ),
 
     metadata_sigil: (_) => "@",

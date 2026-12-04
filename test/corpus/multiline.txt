@@ -127,3 +127,28 @@ from (
                       (primary_expression
                         (literal
                           (number))))))))))))))
+
+==================
+Backslash continuation before format string
+==================
+
+x = \
+  f"hello {a}"
+
+---
+
+(program
+  (pipeline
+    (statement
+      (assignment
+        (selector
+          (field_selector
+            (identifier)))
+        (expression
+          (primary_expression
+            (format_expr
+              (format_text)
+              (format_replacement
+                (expression
+                  (primary_expression
+                    (identifier)))))))))))
