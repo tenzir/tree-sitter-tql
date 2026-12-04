@@ -216,6 +216,102 @@ test("error recovery closes open format strings after broken replacements", () =
   }
 });
 
+test("prefixed string keys parse as record fields", () => {
+  for (const [source, key] of [
+    ['from {r#"key"#: 1}', 'r#"key"#'],
+    ['from {b"key": 1}', 'b"key"'],
+    ['from {b#"key"#: 1}', 'b#"key"#'],
+    ['from {br#"key"#: 1}', 'br#"key"#'],
+    ['from {r"key": 1}', 'r"key"'],
+  ]) {
+    const tree = parser.parse(source);
+    assert.strictEqual(tree.rootNode.hasError, false, source);
+    assert.deepStrictEqual(
+      captured("highlights", "string", source),
+      [key],
+      source,
+    );
+  }
+});
+
+test("error recovery keeps complete format strings intact and highlighted", () => {
+  for (const [prefix, expectedStrings] of [
+    ['+ f"{foo("/*")}"', ['f"{foo("/*")}"', '"/*"']],
+    ['- f"{foo("/*")}"', ['f"{foo("/*")}"', '"/*"']],
+    ['f"{foo("/*")}"', ['f"{foo("/*")}"']],
+    ['x = y? { f"{foo("/*")}" | "b" }', ['f"{foo("/*")}"', '"b"']],
+    ['x = y? { f"a" | "b" }\nz = "c"', ['f"a"', '"b"', '"c"']],
+    ['x = y? { f"a {"b"}" | "c" }\nz = "d"', ['f"a {"b"}"', '"c"', '"d"']],
+    ['x = ( 1 : f"hi" )', ['f"hi"']],
+    [
+      [
+        "let $activity_id = match src.action? {",
+        '  f"accept" | f"close" => 6,',
+        '  "deny" | f"block {x}" => 5,',
+        "}",
+      ].join("\n"),
+      ['f"accept"', 'f"close"', '"deny"', 'f"block {x}"'],
+    ],
+  ]) {
+    assertRecoversAfter(prefix, { noOperators: ["f"], noComments: true });
+    assert.deepStrictEqual(
+      captured("highlights", "string", `${prefix}\nwhere x == "OK"\nend = 1\n`),
+      [...expectedStrings, '"OK"'],
+      prefix,
+    );
+  }
+});
+
+test("error recovery keeps prefixed literals at statement start intact and highlighted", () => {
+  for (const [prefix, bogusOp, expectedLiteral] of [
+    ['r#"C:\\"# => {\n  x = 1\n}', "r", 'r#"C:\\"#'],
+    ['  r#"C:\\"# => {\n    x = 1\n  }\n}', "r", 'r#"C:\\"#'],
+    ['r##"C:\\"#"## => {\n  x = 1\n}', "r", 'r##"C:\\"#"##'],
+    ['r"C:\\" => {\n  x = 1\n}', "r", 'r"C:\\"'],
+    ['b#"a\\""# => {\n  x = 1\n}', "b", 'b#"a\\""#'],
+    ['b#"a"b"# => {\n  x = 1\n}', "b", 'b#"a"b"#'],
+    ['br#"C:\\"# => {\n  x = 1\n}', "br", 'br#"C:\\"#'],
+  ]) {
+    assertRecoversAfter(prefix, { noOperators: [bogusOp] });
+    assert.deepStrictEqual(
+      captured("highlights", "string", `${prefix}\nwhere x == "OK"\nend = 1\n`),
+      [expectedLiteral, '"OK"'],
+      prefix,
+    );
+  }
+});
+
+test("incremental edit matches fresh highlights on nested format recovery", () => {
+  const before = 'id f"{x: f"hi"}"';
+  const after = `.${before}`;
+  const tree = parser.parse(before);
+  tree.edit({
+    startIndex: 0,
+    oldEndIndex: 0,
+    newEndIndex: 1,
+    startPosition: { row: 0, column: 0 },
+    oldEndPosition: { row: 0, column: 0 },
+    newEndPosition: { row: 0, column: 1 },
+  });
+  const incremental = parser.parse(after, tree);
+  const fresh = parser.parse(after);
+  const summarize = (root) =>
+    query("highlights")
+      .captures(root)
+      .map((c) => `${c.name}:${c.node.text}`);
+  assert.deepStrictEqual(
+    summarize(incremental.rootNode),
+    summarize(fresh.rootNode),
+  );
+  assert.deepStrictEqual(captured("highlights", "function.operator", after), [
+    "id",
+  ]);
+  assert.deepStrictEqual(captured("highlights", "string", after), [
+    'f"{x: f"hi"}"',
+    'f"hi"',
+  ]);
+});
+
 test("deep format and record nesting stay within bounds", () => {
   // Recovery inside broken replacements tracks up to 128 nested format strings.
   for (const depth of [64, 65, 128]) {

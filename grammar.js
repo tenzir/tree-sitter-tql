@@ -224,6 +224,9 @@ module.exports = grammar({
     $._format_lbrace,
     $._format_rbrace,
     $._recovery_format_text,
+    $._recovery_format_string,
+    $._statement_format_string,
+    $._never,
     $._error_sentinel,
   ],
 
@@ -298,12 +301,46 @@ module.exports = grammar({
         ),
       ),
 
-    // Pipeline is a sequence of statements separated by newlines or pipes
+    // Pipeline is a sequence of statements separated by newlines or pipes.
+    // The unsatisfiable `_never`-guarded prefix lets `$.string` win over a
+    // 1-2 character identifier at statement start (e.g., `r#"C:\"# => {`)
+    // without shadowing `record_field` keys such as `from {r#"key"#: 1}`, and
+    // lets the scanner consume a complete `f"…"` whole at statement start while
+    // still rejecting bare literals as syntax errors. Aliasing
+    // `_recovery_format_string` after `_never` keeps it unreachable in normal
+    // states while mapping it to `string` in STATE(0) so recovered format
+    // strings highlight as strings without popping back to top-level recovery.
+    // Note: the guarded prefix adds `string` as an optional child of `pipeline`
+    // in `node-types.json`, widening typed-AST codegen unions without
+    // permitting bare strings in valid runtime trees.
     pipeline: ($) =>
       prec.left(
         seq(
+          optional(
+            seq(
+              choice($.string, alias($._statement_format_string, $.string)),
+              $._never,
+              optional(alias($._recovery_format_string, $.string)),
+            ),
+          ),
           $.statement,
-          repeat(prec.left(seq(repeat1(choice("\n", "|")), $.statement))),
+          repeat(
+            prec.left(
+              seq(
+                repeat1(choice("\n", "|")),
+                optional(
+                  seq(
+                    choice(
+                      $.string,
+                      alias($._statement_format_string, $.string),
+                    ),
+                    $._never,
+                  ),
+                ),
+                $.statement,
+              ),
+            ),
+          ),
           repeat(choice("\n", "|")),
         ),
       ),

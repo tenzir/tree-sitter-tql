@@ -845,3 +845,77 @@ b"
           (primary_expression
             (format_expr
               (format_text))))))))
+
+================================================
+Record literals with prefixed string first keys
+================================================
+
+from {r#"key"#: 1}
+from {b"key": 1}
+from {br#"key"#: 1}
+from {r"key": 1}
+
+---
+
+(program
+  (pipeline
+    (statement
+      (invocation
+        (entity
+          (identifier))
+        (arguments
+          (argument
+            (expression
+              (primary_expression
+                (record
+                  (record_field
+                    (string)
+                    (expression
+                      (primary_expression
+                        (literal
+                          (number))))))))))))
+    (statement
+      (invocation
+        (entity
+          (identifier))
+        (arguments
+          (argument
+            (expression
+              (primary_expression
+                (record
+                  (record_field
+                    (string)
+                    (expression
+                      (primary_expression
+                        (literal
+                          (number))))))))))))
+    (statement
+      (invocation
+        (entity
+          (identifier))
+        (arguments
+          (argument
+            (expression
+              (primary_expression
+                (record
+                  (record_field
+                    (string)
+                    (expression
+                      (primary_expression
+                        (literal
+                          (number))))))))))))
+    (statement
+      (invocation
+        (entity
+          (identifier))
+        (arguments
+          (argument
+            (expression
+              (primary_expression
+                (record
+                  (record_field
+                    (string)
+                    (expression
+                      (primary_expression
+                        (literal
+                          (number))))))))))))))

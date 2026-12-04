@@ -1,10 +1,12 @@
-// Recognizes format string delimiters, braces, and unterminated format text.
+// Recognizes format string delimiters, braces, and format-string recovery
+// tokens.
 //
 // Opening `f"` and closing `"` live here along with `{`/`}` tracking inside
 // open format strings so error recovery distinguishes a format string's own
 // closing quote (at brace depth 0) from quotes inside replacements or outside
 // format strings. Outside format strings, plain, byte, and raw strings win in
-// STATE(0) without interference from `format_expr`'s closing `"`.
+// STATE(0), and complete `f"…"` literals are consumed whole during recovery
+// (and at statement start) so inner quotes never split them.
 //
 // Right after `f"`, this scanner also looks ahead and, if the input ends before
 // the closing quote, returns the rest of the input as one `format_text` token
@@ -31,6 +33,10 @@ enum TokenType {
   FORMAT_LBRACE,
   FORMAT_RBRACE,
   RECOVERY_FORMAT_TEXT,
+  RECOVERY_FORMAT_STRING,
+  STATEMENT_FORMAT_STRING,
+  // Unsatisfiable token guarding recovery-only grammar prefixes.
+  NEVER,
   // Never valid in the grammar, so it is only valid during error recovery.
   ERROR_SENTINEL,
 };
@@ -254,6 +260,19 @@ static Outcome skip_format_text_from(TSLexer *lexer, unsigned nesting,
     }
   }
   return UNCLOSED;
+}
+
+// Consumes a complete `f"…"` literal using the nesting-aware format scanner.
+static bool scan_complete_format_string(TSLexer *lexer) {
+  if (lexer->lookahead != 'f') {
+    return false;
+  }
+  advance(lexer);
+  if (lexer->eof(lexer) || lexer->lookahead != '"') {
+    return false;
+  }
+  advance(lexer);
+  return skip_format_text_from(lexer, 0, 0) == CLOSED;
 }
 
 static inline bool in_format_text(const Scanner *s) {
@@ -516,6 +535,20 @@ bool tree_sitter_tql_external_scanner_scan(void *payload, TSLexer *lexer,
     push_format(s);
     lexer->result_symbol = FORMAT_OPEN;
     return true;
+  }
+
+  if (recovering && valid_symbols[RECOVERY_FORMAT_STRING]) {
+    if (scan_complete_format_string(lexer)) {
+      lexer->result_symbol = RECOVERY_FORMAT_STRING;
+      return true;
+    }
+  }
+
+  if (!recovering && valid_symbols[STATEMENT_FORMAT_STRING]) {
+    if (scan_complete_format_string(lexer)) {
+      lexer->result_symbol = STATEMENT_FORMAT_STRING;
+      return true;
+    }
   }
 
   return false;

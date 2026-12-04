@@ -855,6 +855,10 @@
         {
           "type": "statement",
           "named": true
+        },
+        {
+          "type": "string",
+          "named": true
         }
       ]
     }

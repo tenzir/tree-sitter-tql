@@ -6,3 +6,69 @@ Bare double-quoted string is rejected
 "hello"
 
 ---
+
+==================================
+Bare hashed raw string is rejected
+:error
+==================================
+
+r#"C:\"#
+
+---
+
+===================================
+Bare hashed byte string is rejected
+:error
+===================================
+
+b#"a\""#
+
+---
+
+=======================================
+Bare hashed raw byte string is rejected
+:error
+=======================================
+
+br#"C:\"#
+
+---
+
+======================================
+Bare format string literal is rejected
+:error
+======================================
+
+f"hello"
+
+---
+
+============================================
+Prefixed string before statement is rejected
+:error
+============================================
+
+r#"x"# pass
+
+---
+
+=====================================
+Operator named r with string argument
+=====================================
+
+r "x"
+
+---
+
+(program
+  (pipeline
+    (statement
+      (invocation
+        (entity
+          (identifier))
+        (arguments
+          (argument
+            (expression
+              (primary_expression
+                (literal
+                  (string))))))))))
