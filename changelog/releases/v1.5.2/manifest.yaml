@@ -1,0 +1,8 @@
+created: 2026-12-04
+title: Balanced string quotes during error recovery
+intro: >-
+  Error recovery now keeps string quotes balanced, so a parse error no longer recolors
+  the rest of a file as strings. Valid TQL parses unchanged.
+source:
+  mode: sync-stable-queue
+  previous_stable: v1.5.1
