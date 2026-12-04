@@ -12,11 +12,16 @@
 // the closing quote, returns the rest of the input as one `format_text` token
 // so editors see a format string while it is being typed.
 //
-// Format-string brace tracking supports up to MAX_FORMAT_DEPTH (128) nested
-// open format strings (5 + 4 * 128 = 517 bytes serialized, well below
-// tree-sitter's 1024-byte limit). Deeper valid nesting still parses normally,
-// while error recovery inside a broken replacement past that depth is best
-// effort.
+// Two separate nesting limits apply during recovery, while deeper valid
+// nesting always parses normally:
+// - Open format-string brace tracking supports up to MAX_FORMAT_DEPTH (128)
+//   nested frames (5 + 4 * 128 = 517 bytes serialized, well below
+//   tree-sitter's 1024-byte limit); recovery inside a broken replacement past
+//   128 frames is best effort.
+// - Whole-literal `f"…"` lookahead (for unterminated format strings, recovery
+//   tokens, and statement-start recognition) recurses up to MAX_NESTING (64)
+//   inner levels—65 nested format strings total—before returning UNKNOWN and
+//   falling back to the grammar.
 
 #include "tree_sitter/alloc.h"
 #include "tree_sitter/parser.h"
@@ -49,7 +54,8 @@ typedef enum {
   UNKNOWN,
 } Outcome;
 
-// Bounds recursion when looking ahead for unterminated format strings.
+// Bounds recursion in `skip_format_text_from` for unterminated and whole-`f"…"`
+// recovery lookahead (outer level 0 plus 64 inner levels = 65 nested formats).
 #define MAX_NESTING 64
 
 // Bounds tracked open format-string frames (5 + 4 * 128 = 517 <= 1024 bytes).
